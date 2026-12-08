@@ -146,7 +146,7 @@ function faceSVG(s,r){
   const col=RED(s)?'#d4202e':'#16181f', rk=RK[r];
   const u=(x,y,sz,rot)=>`<use href="#su${s}" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"${rot?` transform="rotate(180 ${x} ${y})"`:''}/>`;
   const ff='-apple-system,Helvetica,Arial,sans-serif';
-  const corner=`<text x="16" y="29" text-anchor="middle" font-size="${rk.length>1?26:30}" font-weight="700" font-family="${ff}" letter-spacing="${rk.length>1?-1.5:0}">${rk}</text>`+u(16,44,19);
+  const corner=`<text x="16" y="31" text-anchor="middle" font-size="${rk.length>1?29:34}" font-weight="700" font-family="${ff}" letter-spacing="${rk.length>1?-2.5:0}">${rk}</text>`+u(16,47,22);
   let mid='';
   const L=41,C=50,R=59,Y1=42,Y2=60,Y3=80,Y4=98,M=70,P=16;
   const pip=(x,y)=>u(x,y,P,y>M);
@@ -266,12 +266,15 @@ function saveStats(s){try{localStorage.setItem('solitaire-stats',JSON.stringify(
 /* ---------- layout & render ---------- */
 function layout(){
   const bw=board.clientWidth,bh=board.clientHeight;
-  PAD=Math.max(4,Math.round(Math.min(bw,bh)*.012));
-  const gap0=Math.round(Math.min(bw,900)*.012)+1;
+  const narrow=bw<600;
+  PAD=narrow?3:Math.max(4,Math.round(Math.min(bw,bh)*.012));
+  const gap0=narrow?Math.max(3,Math.round(bw*.008)):Math.round(Math.min(bw,900)*.012)+1;
   const byW=Math.floor((bw-PAD*2-gap0*6)/7);
   const byH=Math.floor(bh/4.7);
   W=Math.max(30,Math.min(byW,byH,118));
+  /* tall portrait screens: width is the limit, so let cards grow taller into the spare height */
   H=Math.round(W*1.4);
+  if(W===byW&&bh>W*7)H=Math.max(H,Math.min(Math.round(W*1.52),Math.floor(bh/3.36)));
   GAP=W<byW?Math.max(gap0,Math.round(W*.1)):gap0;
   OX=Math.round((bw-(W*7+GAP*6))/2);
   TY=PAD*2+H+Math.round(H*.12);
@@ -308,7 +311,8 @@ function render(){
   G.t.forEach((col,c)=>{
     const down=col.filter(x=>!x.up).length,up=col.length-down;
     const dOff=H*.13;let uOff=H*.3;
-    if(up>1)uOff=Math.min(uOff,(avail-H-down*dOff)/(up-1));
+    /* spread face-up cards more when the column has room (mostly phones in portrait) */
+    if(up>1)uOff=Math.min(Math.max(uOff,Math.min(H*.45,bh*.055)),(avail-H-down*dOff)/(up-1));
     uOff=Math.max(uOff,H*.13);
     let y=TY;
     col.forEach((card,i)=>{put(card,X(c),y,i,'tab',c,i,selSet);y+=card.up?uOff:dOff;});
