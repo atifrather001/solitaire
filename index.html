@@ -63,7 +63,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
 #bAuto i{font-style:normal;font-size:26px;line-height:1}
 #bAuto:active{background:#ffe27a}
 @keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.06)}}
-#toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%) translateY(20px);background:rgba(0,0,0,.72);padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:3000;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 82px);transform:translateX(-50%) translateY(20px);background:rgba(0,0,0,.72);padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:3000;white-space:nowrap}
 #toast.show{opacity:1;transform:translateX(-50%)}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:100}
 .sheet.show{display:flex}
@@ -104,7 +104,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
   <span class="tag" id="tag"></span>
   <button class="icon" id="bMenu" aria-label="Menu">☰</button>
 </div>
-<div id="board"><div id="toast"></div></div>
+<div id="board"></div>
+<div id="toast"></div>
 <div id="bar">
   <button id="bNew"><i>＋</i>New</button>
   <button id="bUndo"><i>↶</i>Undo</button>
@@ -116,8 +117,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
   <h2>Menu</h2>
   <div class="lbl">Next new game</div>
   <div class="row"><button class="btn" id="m1">Draw 1</button><button class="btn" id="m3">Draw 3</button></div>
-  <div class="row"><button class="btn" id="e1">Winnable deals</button><button class="btn" id="e0">Random deals</button></div>
-  <div style="font-size:12px;opacity:.65;margin:-4px 0 6px">Winnable deals are checked by a solver and work with Draw 1.</div>
+  <div class="row"><button class="btn" id="e2">😊 Easy</button><button class="btn" id="e1">Winnable</button><button class="btn" id="e0">Random</button></div>
+  <div style="font-size:12px;opacity:.65;margin:-4px 0 6px">Easy deals can be won without tricky moves, with aces and 2s near the top. Winnable deals are checked by a solver but can be hard. Both are for Draw 1.</div>
   <div class="row"><button class="btn pri" id="mNew">New Game</button><button class="btn" id="mRestart">Restart Deal</button></div>
   <div class="row"><button class="btn" id="mDaily">📅 Daily Deal<small id="dailyTxt">Same winnable deal for everyone today</small></button></div>
   <div class="lbl">Settings</div>
@@ -248,7 +249,7 @@ const fSlots=[0,1,2,3].map(f=>mkSlot('found',f,'A'));
 const tSlots=[0,1,2,3,4,5,6].map(c=>mkSlot('tab',c,''));
 
 let G, deal=[], hist=[], sel=null, score=0, moves=0, elapsed=0, started=false, won=false, daily=null;
-let draw3=false, nextDraw3=false, easy=true, busy=false, dealDelays=null;
+let draw3=false, nextDraw3=false, level=1, easyDeal=false, busy=false, dealDelays=null;
 let W=50,H=70,GAP=4,PAD=5,OX=0,TY=90,zTimer=null;
 
 const X=c=>OX+c*(W+GAP);
@@ -263,7 +264,7 @@ function restore(o){
 }
 function snap(){hist.push(snapshot());if(hist.length>400)hist.shift();}
 function save(){
-  try{localStorage.setItem('solitaire-save',JSON.stringify({deal,snap:snapshot(),elapsed,started,draw3,nextDraw3,easy,won,daily}));}catch(e){}
+  try{localStorage.setItem('solitaire-save',JSON.stringify({deal,snap:snapshot(),elapsed,started,draw3,nextDraw3,level,easyDeal,won,daily}));}catch(e){}
 }
 function loadStats(){try{return JSON.parse(localStorage.getItem('solitaire-stats'))||{};}catch(e){return {};}}
 function saveStats(s){try{localStorage.setItem('solitaire-stats',JSON.stringify(s));}catch(e){}}
@@ -332,7 +333,7 @@ function hud(){
   const m=Math.floor(elapsed/60),s=elapsed%60;
   $('vTime').textContent=m+':'+String(s).padStart(2,'0');
   $('bUndo').disabled=!hist.length||won||busy;
-  const tg=$('tag'),tt=daily?'📅 Daily':draw3?'Draw 3':'';
+  const tg=$('tag'),tt=daily?'📅 Daily':draw3?'Draw 3':easyDeal?'😊 Easy':'';
   tg.textContent=tt;tg.style.display=tt?'inline-block':'none';
   const ca=canAuto();
   $('bAuto').style.display=ca&&!autoRunning?'flex':'none';
@@ -732,7 +733,7 @@ function startDeal(order,animate,opts){
   if(started&&!won){const s=loadStats();s.streak=0;saveStats(s);} // abandoning a game ends the streak
   stopCascade();stopFx();clearInterval(autoTimer);autoRunning=false;
   $('win').classList.remove('show');
-  deal=order.slice();draw3=opts.draw3!=null?opts.draw3:nextDraw3;daily=opts.daily||null;stuckShown=false;
+  deal=order.slice();draw3=opts.draw3!=null?opts.draw3:nextDraw3;daily=opts.daily||null;easyDeal=!!opts.easy&&!draw3;stuckShown=false;
   CARDS.forEach(c=>{c.up=false;c.el.style.visibility='';});
   const d=order.slice();
   G={t:[[],[],[],[],[],[],[]],f:[[],[],[],[]],stock:[],waste:[]};
@@ -835,9 +836,17 @@ function findWinnable(arg){
     }
     return dfs(st);
   }
+  // easy deals: aces and 2s barely buried, and the solver wins with almost no backtracking
+  const easy=typeof arg==='object'&&!!arg.easy;
+  function lowDepth(order){
+    const d=order.slice(),tab=[[],[],[],[],[],[],[]];let n=0;
+    for(let r=0;r<7;r++)for(let c=r;c<7;c++)tab[c].push(d.pop());
+    tab.forEach(p=>p.forEach((id,i)=>{if(R(id)<=2)n+=p.length-1-i;}));
+    return n;
+  }
   while(Date.now()-t0<maxMs){
     const o=shuffle();
-    if(solve(o,25000))return o;
+    if(easy?(lowDepth(o)<=4&&solve(o,80)):solve(o,25000))return o;
   }
   return null;
 }
@@ -872,11 +881,12 @@ function dailyFlow(){
 }
 function newGameFlow(){
   closeSheet();
-  if(easy&&!nextDraw3){
-    busy=true;hud();toast('Finding a winnable deal…');
-    findAsync(8000,order=>{
+  if(level>0&&!nextDraw3){
+    const ez=level===2;
+    busy=true;hud();toast(ez?'Finding an easy deal…':'Finding a winnable deal…');
+    findAsync(ez?{maxMs:8000,easy:true}:8000,order=>{
       busy=false;
-      if(order){startDeal(order,true);}
+      if(order){startDeal(order,true,{easy:ez});}
       else{toast('Using a random deal');startDeal(shuffled(),true);}
     });
   }else startDeal(shuffled(),true);
@@ -904,11 +914,14 @@ $('bMenu').onclick=openSheet;$('mClose').onclick=closeSheet;
 $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet();});
 $('m1').onclick=()=>{nextDraw3=false;$('m1').classList.add('on');$('m3').classList.remove('on');save();};
 $('m3').onclick=()=>{nextDraw3=true;$('m3').classList.add('on');$('m1').classList.remove('on');save();};
-const syncEasy=()=>{$('e1').classList.toggle('on',easy);$('e0').classList.toggle('on',!easy);};
-$('e1').onclick=()=>{easy=true;syncEasy();save();};
-$('e0').onclick=()=>{easy=false;syncEasy();save();};
+const syncEasy=()=>{[0,1,2].forEach(v=>$('e'+v).classList.toggle('on',level===v));};
+[0,1,2].forEach(v=>$('e'+v).onclick=()=>{
+  level=v;syncEasy();save();
+  if(v===2&&nextDraw3)toast('Easy deals need Draw 1');
+  else toast(['Random','Winnable','Easy'][v]+' deals from your next new game');
+});
 $('mNew').onclick=()=>{confirmNew=true;requestNew();};
-$('mRestart').onclick=()=>{closeSheet();startDeal(deal,true,{draw3,daily});};
+$('mRestart').onclick=()=>{closeSheet();startDeal(deal,true,{draw3,daily,easy:easyDeal});};
 $('mDaily').onclick=dailyFlow;
 function syncPrefs(){
   $('sSound').classList.toggle('on',P.sound);$('sVib').classList.toggle('on',P.vib);$('sTap').classList.toggle('on',P.tapMove);
@@ -948,8 +961,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
 (function boot(){
   let sv=null;
   try{sv=JSON.parse(localStorage.getItem('solitaire-save'));}catch(e){}
+  if(sv){nextDraw3=!!sv.nextDraw3;level=sv.level!=null?sv.level:(sv.easy===false?0:1);syncEasy();}
   if(sv&&sv.snap&&sv.deal&&sv.deal.length===52&&!sv.won){
-    deal=sv.deal;draw3=!!sv.draw3;nextDraw3=!!sv.nextDraw3;easy=sv.easy!==false;daily=sv.daily||null;
+    deal=sv.deal;draw3=!!sv.draw3;easyDeal=!!sv.easyDeal;daily=sv.daily||null;
     CARDS.forEach(c=>c.up=false);
     restore(sv.snap);elapsed=sv.elapsed||0;started=!!sv.started;won=false;hist=[];
     layout();render();
