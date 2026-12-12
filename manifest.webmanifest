@@ -1,7 +1,7 @@
 {
   "name": "Solitaire",
   "short_name": "Solitaire",
-  "description": "Klondike Solitaire with winnable deals, hints and auto-complete",
+  "description": "Klondike, Spider, FreeCell and Pyramid solitaire with daily deals, achievements, hints and offline play",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
