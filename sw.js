@@ -1,5 +1,5 @@
 /* Solitaire service worker: network-first, falls back to cache so the game works offline. */
-const CACHE='solitaire-v2';
+const CACHE='solitaire-v3';
 const CORE=['./','index.html','manifest.webmanifest','favicon.svg','favicon-32.png','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{
   self.skipWaiting();
