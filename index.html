@@ -187,37 +187,20 @@ const SP=[
  "M50 4C88 34 98 56 84 72C73 84 58 80 53 68C54 82 58 92 68 98H32C42 92 46 82 47 68C42 80 27 84 16 72C2 56 12 34 50 4Z",
  "M50 94C10 64 0 38 14 20C26 6 44 10 50 26C56 10 74 6 86 20C100 38 90 64 50 94Z",
  "M50 3L90 50L50 97L10 50Z",
- "M73 27a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM49 62a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM97 62a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM50 45L62 98H38Z"
+ "M73 27a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM49 62a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM97 62a23 23 0 1 0-46 0a23 23 0 1 0 46 0ZM50 45L38 98H62ZM38 40V66H62V40Z"
 ];
 const RK=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 const RED=s=>s===1||s===2;
 document.body.insertAdjacentHTML('afterbegin','<svg width="0" height="0" style="position:absolute"><defs>'+SP.map((d,i)=>`<symbol id="su${i}" viewBox="0 0 100 100"><path d="${d}"/></symbol>`).join('')+'</defs></svg>');
 
 function faceSVG(s,r){
-  const col=RED(s)?'#d4202e':'#16181f', rk=RK[r];
-  const u=(x,y,sz,rot)=>`<use href="#su${s}" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"${rot?` transform="rotate(180 ${x} ${y})"`:''}/>`;
-  const ff='-apple-system,Helvetica,Arial,sans-serif';
-  const corner=`<text x="16" y="31" text-anchor="middle" font-size="${rk.length>1?29:34}" font-weight="700" font-family="${ff}" letter-spacing="${rk.length>1?-2.5:0}">${rk}</text>`+u(16,47,22);
-  let mid='';
-  const L=41,C=50,R=59,Y1=42,Y2=60,Y3=80,Y4=98,M=70,P=16;
-  const pip=(x,y)=>u(x,y,P,y>M);
-  if(r===1)mid=u(50,70,44);
-  else if(r>=11){
-    const fc=RED(s)?'#fdeeee':'#eef1f6';
-    mid=`<rect x="33" y="27" width="34" height="86" rx="5" fill="${fc}" stroke="currentColor" stroke-opacity=".55" stroke-width="1.3"/>`+u(50,42,15)+u(50,98,15,true)+
-        `<text x="50" y="82" text-anchor="middle" font-size="40" font-weight="700" font-family="Georgia,'Times New Roman',serif">${rk}</text>`;
-  }else{
-    const p={
-      2:[[C,Y1],[C,Y4]],3:[[C,Y1],[C,M],[C,Y4]],4:[[L,Y1],[R,Y1],[L,Y4],[R,Y4]],
-      5:[[L,Y1],[R,Y1],[C,M],[L,Y4],[R,Y4]],6:[[L,Y1],[R,Y1],[L,M],[R,M],[L,Y4],[R,Y4]],
-      7:[[L,Y1],[R,Y1],[C,56],[L,M],[R,M],[L,Y4],[R,Y4]],
-      8:[[L,Y1],[R,Y1],[C,56],[L,M],[R,M],[C,84],[L,Y4],[R,Y4]],
-      9:[[L,Y1],[R,Y1],[L,Y2],[R,Y2],[C,M],[L,Y3],[R,Y3],[L,Y4],[R,Y4]],
-      10:[[L,Y1],[R,Y1],[C,51],[L,Y2],[R,Y2],[L,Y3],[R,Y3],[C,89],[L,Y4],[R,Y4]]
-    }[r];
-    mid=p.map(q=>pip(q[0],q[1])).join('');
-  }
-  return `<svg viewBox="0 0 100 140" preserveAspectRatio="none"><g style="color:${col}" fill="currentColor">${corner}<g transform="rotate(180 50 70)">${corner}</g>${mid}</g></svg>`;
+  /* big, readable faces: large rank top-left, suit top-right, one big suit below.
+     The top band (about 30% of the card) is what shows when cards overlap in a column. */
+  const col=RED(s)?'#d8262c':'#0f1a3c', rk=RK[r], ten=rk.length>1;
+  const u=(x,y,sz)=>`<use href="#su${s}" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"/>`;
+  const ff='-apple-system,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif';
+  const rank=`<text x="${ten?3:6}" y="42" font-size="${ten?44:48}" font-weight="600" font-family="${ff}"${ten?' textLength="54" lengthAdjust="spacingAndGlyphs"':''}>${rk}</text>`;
+  return `<svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin meet"><g fill="${col}">${rank}${u(81,24,ten?24:28)}${u(50,96,60)}</g></svg>`;
 }
 
 /* ---------- preferences & themes ---------- */
