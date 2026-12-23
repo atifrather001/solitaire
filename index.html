@@ -41,11 +41,14 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
 .slot{position:absolute;border-radius:calc(var(--w)*.1);background:rgba(0,0,0,.14);box-shadow:inset 0 0 0 2px rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.32);font-size:calc(var(--w)*.5);font-weight:300;z-index:0}
 .card{position:absolute;z-index:1;border-radius:calc(var(--w)*.1);box-shadow:0 1px 2px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.18);
   transition:left .26s cubic-bezier(.22,.8,.25,1),top .26s cubic-bezier(.22,.8,.25,1),box-shadow .15s}
-.card .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .3s ease}
+.card .inner{position:absolute;inset:0;border-radius:inherit;transform-style:preserve-3d;transition:transform .3s ease}
 .card.up .inner{transform:rotateY(180deg)}
 .front,.back{position:absolute;inset:0;border-radius:inherit;-webkit-backface-visibility:hidden;backface-visibility:hidden;overflow:hidden}
 .front{transform:rotateY(180deg);background:linear-gradient(160deg,#fff 0%,#f4f4f1 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
 .front svg{width:100%;height:100%;display:block}
+/* corner rank and suit shrink (--k) when a crowded column leaves only a thin strip of the card showing */
+.rk,.st0{transform:scale(var(--k,1));transition:transform .2s}
+.rk{transform-origin:5px 0}.st0{transform-origin:95px 0}
 .back{background:#fff}
 .back::after{content:"";position:absolute;inset:calc(var(--w)*.055);border-radius:calc(var(--w)*.06);
   background:repeating-linear-gradient(45deg,rgba(255,255,255,.2) 0 1.5px,transparent 1.5px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.2) 0 1.5px,transparent 1.5px 7px),linear-gradient(160deg,var(--b1),var(--b2))}
@@ -210,8 +213,8 @@ function faceSVG(s,r){
   const col=RED(s)?'#d8262c':'#0f1a3c', rk=RK[r], ten=rk.length>1;
   const u=(x,y,sz)=>`<use href="#su${s}" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"/>`;
   const ff='-apple-system,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif';
-  const rank=`<text x="${ten?3:6}" y="42" font-size="${ten?44:48}" font-weight="600" font-family="${ff}"${ten?' textLength="54" lengthAdjust="spacingAndGlyphs"':''}>${rk}</text>`;
-  return `<svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin meet"><g fill="${col}">${rank}${u(81,24,ten?24:28)}${u(50,96,60)}</g></svg>`;
+  const rank=`<text class="rk" x="${ten?3:6}" y="42" font-size="${ten?44:48}" font-weight="600" font-family="${ff}"${ten?' textLength="54" lengthAdjust="spacingAndGlyphs"':''}>${rk}</text>`;
+  return `<svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin meet"><g fill="${col}">${rank}<g class="st0">${u(81,24,ten?24:28)}</g>${u(50,96,60)}</g></svg>`;
 }
 
 /* ---------- preferences & themes ---------- */
@@ -357,6 +360,7 @@ function put(c,x,y,z,t,col,i,selSet){
   el.classList.toggle('up',c.up);
   el.classList.toggle('sel',selSet.has(c));
   el.dataset.t=t;el.dataset.c=col;el.dataset.i=i;
+  if(t!=='tab'&&t!=='p')fitIndex(c,0);
 }
 function render(){
   if(mode!=='klondike'){oRender();return;}
@@ -367,15 +371,10 @@ function render(){
   G.waste.forEach((c,k)=>{const v=k-(n-sh);put(c,X(1)+(v>0?v:0)*W*.27,PAD,k,'waste',0,k,selSet);c.el.classList.toggle('flat',v<0);});
   G.f.forEach((p,f)=>p.forEach((c,k)=>{put(c,X(3+f),PAD,k,'found',f,k,selSet);c.el.classList.toggle('flat',k<p.length-1);}));
   G.t.forEach(col=>col.forEach(c=>c.el.classList.remove('flat')));
-  const bh=board.clientHeight, avail=bh-TY-10;
+  const bh=board.clientHeight;
   G.t.forEach((col,c)=>{
-    const down=col.filter(x=>!x.up).length,up=col.length-down;
-    const dOff=H*.13;let uOff=H*.3;
-    /* spread face-up cards more when the column has room (mostly phones in portrait) */
-    if(up>1)uOff=Math.min(Math.max(uOff,Math.min(H*.45,bh*.055)),(avail-H-down*dOff)/(up-1));
-    uOff=Math.max(uOff,H*.13);
-    let y=TY;
-    col.forEach((card,i)=>{put(card,X(c),y,i,'tab',c,i,selSet);y+=card.up?uOff:dOff;});
+    const ys=fanYs(col,TY,bh);
+    col.forEach((card,i)=>{put(card,X(c),ys[i],i,'tab',c,i,selSet);fitIndex(card,ys[i+1]-ys[i]);});
   });
   clearTimeout(zTimer);
   zTimer=setTimeout(()=>allCards().forEach(c=>{if(!c.el.classList.contains('drag'))c.el.style.zIndex=c.el._z;}),330);
@@ -849,14 +848,24 @@ function gridDims(n,bw,bh,hDiv,tall){
   OX=Math.round((bw-(W*n+GAP*(n-1)))/2);
   TY=PAD*2+H+Math.round(H*.12);
 }
-/* vertical fan for a tableau column, squeezed to fit the board */
+/* vertical fan for a tableau column, squeezed to fit the board: face-down cards give way first,
+   then the face-up ones close up (fitIndex keeps their rank and suit readable) */
 function fanYs(col,y0,bh){
-  const down=col.filter(x=>!x.up).length,up=col.length-down,avail=bh-y0-6;
-  let dOff=H*.13,uOff=H*.3;
-  if(up>1)uOff=Math.min(Math.max(uOff,Math.min(H*.45,bh*.055)),(avail-H-down*dOff)/(up-1));
-  if(up>1&&uOff<H*.16&&down){dOff=Math.max(H*.05,(avail-H-(up-1)*H*.16)/down);uOff=Math.min(H*.3,(avail-H-down*dOff)/(up-1));}
+  const down=col.filter(x=>!x.up).length,up=col.length-down,avail=bh-y0-8,read=H*.34;
+  let dOff=H*.13,uOff=read;
+  if(up>1){
+    /* spread face-up cards more when the column has room (mostly phones in portrait) */
+    uOff=Math.min(Math.max(read,Math.min(H*.45,bh*.055)),(avail-H-down*dOff)/(up-1));
+    if(uOff<read&&down){dOff=Math.min(dOff,Math.max(H*.05,(avail-H-(up-1)*read)/down));uOff=Math.min(read,(avail-H-down*dOff)/(up-1));}
+  }
   uOff=Math.max(uOff,H*.1);
   const ys=[];let y=y0;col.forEach(c=>{ys.push(y);y+=c.up?uOff:dOff;});return ys;
+}
+/* strip = height left showing by the card on top; no strip means the card is fully visible.
+   The corner rank and suit need 48 of the face's 100 units of width. */
+function fitIndex(c,strip){
+  const k=c.up&&strip>0?Math.min(1,strip/W/.48):1;
+  if(c.el._k!==k){c.el._k=k;c.el.style.setProperty('--k',k.toFixed(3));}
 }
 const flipTop=(st,p,ev)=>{const a=st.piles[p];if(a.length&&!a[a.length-1].up){a[a.length-1].up=true;ev.flipped=true;}};
 const topOf=a=>a[a.length-1];
@@ -1116,6 +1125,7 @@ function oRender(){
       if(c.el.style.display)c.el.style.display='';
       put(c,x,y,(d.z||0)+i,'p',pi,i,selSet);
       c.el.classList.toggle('flat',flat);
+      fitIndex(c,ys?ys[i+1]-ys[i]:0);
     });
   });
   XC.forEach(c=>{if(!used.has(c))c.el.style.display='none';});
